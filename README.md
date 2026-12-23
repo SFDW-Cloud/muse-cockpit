@@ -4,6 +4,11 @@
 
 官方 Windows 桌面端具备完整的本地交互、内置远程浏览器与桌面端原生本地节点（`Muse.Node` / `Computer Use`）能力，但原生客户端限制了单实例运行、默认跟随系统全局网络、且缺乏供外部 AI 工具批量调度的结构化接口。Muse Cockpit 在**不修改系统全局代理、无需开启 Windows 开发者模式、无需安装任何额外运行环境**的前提下，实现了多账号原生桌面端进程级隔离并行，并通过标准 **Model Context Protocol (MCP)** 将全部窗口编排、协议登录、代理解析、对话收发、本地文件直传与电脑操控权限完整开放给本机所有主流 AI 客户端与 CLI 工具。
 
+- **作者 X (Twitter)**：[@zhanx888](https://x.com/zhanx888)
+- **作者 Telegram**：[@zhanx888](https://t.me/zhanx888)
+- **Telegram 频道**：[点击订阅频道](https://t.me/+qy1p4ZKVVv5kMTI1)（https://t.me/+qy1p4ZKVVv5kMTI1）
+- **Telegram 交流群**：[点击加入交流群](https://t.me/+lHmFwetfHvkzMDE1)（https://t.me/+lHmFwetfHvkzMDE1）
+
 ---
 
 ## 核心特性概览
