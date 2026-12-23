@@ -1056,8 +1056,9 @@ class ChatController {
         const baseName = path.basename(abs) || 'folder';
         const safeName = baseName.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
         const zipPath = path.join(tmpRoot, `${safeName}-${Date.now().toString(36)}.zip`);
+        const sysTar = path.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe');
         await execFileAsync(
-          'tar.exe',
+          fs.existsSync(sysTar) ? sysTar : 'tar.exe',
           [
             '-a', '-c', '-f', zipPath,
             '--exclude=node_modules',

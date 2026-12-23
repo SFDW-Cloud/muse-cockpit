@@ -13,6 +13,12 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
+function resolveWindowsBsdtar() {
+  const sysRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+  const sysTar = path.join(sysRoot, 'System32', 'tar.exe');
+  return fs.existsSync(sysTar) ? sysTar : 'tar.exe';
+}
+
 function getRepoResourcesDir() {
   return path.resolve(__dirname, '..', '..', 'resources');
 }
@@ -84,7 +90,7 @@ function ensureBundledAssetsExtracted() {
       fs.closeSync(outFd);
     }
 
-    execFileSync('tar.exe', ['-xzf', tmpArchive, '-C', resDir], {
+    execFileSync(resolveWindowsBsdtar(), ['-xzf', tmpArchive, '-C', resDir], {
       windowsHide: true,
       stdio: 'ignore',
     });
