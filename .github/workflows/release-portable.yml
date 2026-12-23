@@ -1,0 +1,83 @@
+name: Build & Release Portable Windows x64
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name'
+        required: false
+        default: 'v1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release-win64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build standalone Windows x64 portable package
+        run: node scripts/build-portable.js
+
+      - name: Archive portable folder into zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path "dist/MuseCockpit-win32-x64/MuseCockpit.exe")) {
+            throw "MuseCockpit.exe missing after build-portable.js"
+          }
+          if (-not (Test-Path "dist/MuseCockpit-win32-x64/resources/muse-runtime/Muse.Host.exe")) {
+            throw "Bundled Muse.Host.exe missing"
+          }
+          if (-not (Test-Path "dist/MuseCockpit-win32-x64/resources/winappsdk/Microsoft.ui.xaml.dll")) {
+            throw "Bundled WinAppSDK missing"
+          }
+          if (-not (Test-Path "dist/MuseCockpit-win32-x64/resources/proxy-core/xray.exe")) {
+            throw "Bundled proxy-core missing"
+          }
+          tar.exe -a -c -f dist/MuseCockpit-Windows-x64-Portable.zip -C dist MuseCockpit-win32-x64
+          $hash = (Get-FileHash dist/MuseCockpit-Windows-x64-Portable.zip -Algorithm SHA256).Hash.ToLower()
+          $sizeMB = [math]::Round((Get-Item dist/MuseCockpit-Windows-x64-Portable.zip).Length / 1MB, 2)
+          "ZIP_SHA256=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ZIP_SIZE_MB=$sizeMB" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v1.0.0' }}
+        shell: pwsh
+        run: |
+          $notes = @(
+            "## Muse Cockpit $env:TAG_NAME — Windows x64 免安装开箱即用便携版",
+            "",
+            "无需安装 Node.js、无需配置开发环境、无需单独安装官方 Muse 商店版或代理客户端，下载解压双击 ``MuseCockpit.exe`` 即可直接运行。",
+            "",
+            "### 内置组件清单",
+            "- ``MuseCockpit.exe``：独立桌面总控主程序（内置本地 ``:18990/mcp`` 网关与 Stdio 双通道 39 个 MCP 工具）",
+            "- ``resources/muse-runtime/``：隔离多开宿主 ``Muse.Host.exe``（v27）与桌面端运行时",
+            "- ``resources/winappsdk/``：Windows App Runtime 独立依赖库",
+            "- ``resources/proxy-core/``：``xray.exe`` 与 ``sing-box.exe`` 全协议代理隔离核心",
+            "- ``muse-cockpit-cli.cmd`` / ``muse-cockpit-mcp.cmd``：免 Node 命令行与外部 AI MCP 启动脚本",
+            "",
+            "### 校验信息",
+            "- 文件名：``MuseCockpit-Windows-x64-Portable.zip``（约 $env:ZIP_SIZE_MB MB）",
+            "- SHA-256：``$env:ZIP_SHA256``"
+          ) -join "`n"
+          $notes | Out-File -FilePath dist/release-notes.md -Encoding utf8
+          gh release view "$env:TAG_NAME" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$env:TAG_NAME" dist/MuseCockpit-Windows-x64-Portable.zip --clobber
+            gh release edit "$env:TAG_NAME" --title "Muse Cockpit $env:TAG_NAME — 免安装开箱即用便携版" --notes-file dist/release-notes.md
+          } else {
+            gh release create "$env:TAG_NAME" dist/MuseCockpit-Windows-x64-Portable.zip --title "Muse Cockpit $env:TAG_NAME — 免安装开箱即用便携版" --notes-file dist/release-notes.md
+          }
