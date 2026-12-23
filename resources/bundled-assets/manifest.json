@@ -1,0 +1,20 @@
+{
+  "version": "1.0.0",
+  "bridgeVersion": 27,
+  "sourceMuseVersion": "6.39.200.0",
+  "totalArchiveBytes": 199735285,
+  "chunkMaxBytes": 20971520,
+  "parts": [
+    "runtime-pack.tar.gz.part01",
+    "runtime-pack.tar.gz.part02",
+    "runtime-pack.tar.gz.part03",
+    "runtime-pack.tar.gz.part04",
+    "runtime-pack.tar.gz.part05",
+    "runtime-pack.tar.gz.part06",
+    "runtime-pack.tar.gz.part07",
+    "runtime-pack.tar.gz.part08",
+    "runtime-pack.tar.gz.part09",
+    "runtime-pack.tar.gz.part10"
+  ],
+  "createdAt": "2026-12-23T15:25:14.687Z"
+}
