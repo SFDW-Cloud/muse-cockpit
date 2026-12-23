@@ -81,6 +81,9 @@ public static class Program
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -335,6 +338,7 @@ public static class Program
     private static volatile string s_windowMode = "desktop";
     private static volatile bool s_embedChromelessApplied = false;
     private static volatile bool s_gpuCompositorWarmed = false;
+    private static volatile bool s_embedSurfaceWarmed = false;
     private static volatile bool s_layeredCloakActive = false;
     private const long EX_CLOAK_MASK = 0x00080000L /* WS_EX_LAYERED */
                                      | 0x00000020L /* WS_EX_TRANSPARENT */
@@ -688,8 +692,16 @@ public static class Program
             {
                 SetWindowLongPtr(hWnd, -20, new IntPtr(ex | EX_CLOAK_MASK));
             }
-            SetLayeredWindowAttributes(hWnd, 0, 0 /* alpha=0 pixel-invisible */, 2 /* LWA_ALPHA */);
+            // Keep alpha=2 (<1% sub-perceptual at HWND_BOTTOM + click-through) until WebView2 DirectComposition commits its first real UI frame,
+            // because alpha=0 from birth causes Chromium NativeWindowOcclusionTrackerWin to suspend first-frame swapchain creation!
+            byte targetAlpha = s_gpuCompositorWarmed ? (byte)0 : (byte)2;
+            SetLayeredWindowAttributes(hWnd, 0, targetAlpha, 2 /* LWA_ALPHA */);
+            if (!s_gpuCompositorWarmed)
+            {
+                SendMessageW(hWnd, 0x0006 /* WM_ACTIVATE */, new IntPtr(1 /* WA_ACTIVE */), IntPtr.Zero);
+            }
             s_layeredCloakActive = true;
+            s_embedSurfaceWarmed = false;
         }
         catch { }
     }
@@ -721,7 +733,9 @@ public static class Program
         {
             StringBuilder cls = new StringBuilder(64);
             GetClassNameW(child, cls, 64);
-            if (string.Equals(cls.ToString(), "Intermediate D3D Window", StringComparison.Ordinal))
+            string cn = cls.ToString();
+            if (string.Equals(cn, "Intermediate D3D Window", StringComparison.Ordinal) ||
+                cn.IndexOf("DesktopChildSiteBridge", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 WINRECT r;
                 if (GetWindowRect(child, out r) && (r.Right - r.Left) >= 200 && (r.Bottom - r.Top) >= 150)
@@ -756,7 +770,9 @@ public static class Program
         try
         {
             if (!PrintWindow(hWnd, hdcMem, 2 /* PW_RENDERFULLCONTENT */)) return false;
-            int nonBlackHits = 0;
+            int minSum = int.MaxValue;
+            int maxSum = 0;
+            int brightHits = 0;
             for (int gy = 1; gy <= 6; gy++)
             {
                 int py = (h * (10 + gy * 11)) / 100;
@@ -764,22 +780,23 @@ public static class Program
                 {
                     int px = (w * (10 + gx * 11)) / 100;
                     uint c = GetPixel(hdcMem, px, py);
-                    if (c != 0xFFFFFFFF && c != 0)
+                    if (c != 0xFFFFFFFF)
                     {
                         int r = (int)(c & 0xFF);
                         int g = (int)((c >> 8) & 0xFF);
                         int b = (int)((c >> 16) & 0xFF);
-                        if ((r + g + b) > 12)
-                        {
-                            nonBlackHits++;
-                            if (nonBlackHits >= 2)
-                            {
-                                s_gpuCompositorWarmed = true;
-                                return true;
-                            }
-                        }
+                        int sum = r + g + b;
+                        if (sum < minSum) minSum = sum;
+                        if (sum > maxSum) maxSum = sum;
+                        // Unrendered WinUI backdrop is uniform #171717 (sum = 69); require real UI contrast or bright text/controls!
+                        if (sum > 110) brightHits++;
                     }
                 }
+            }
+            if (brightHits >= 1 || (maxSum > minSum && (maxSum - minSum) >= 36))
+            {
+                s_gpuCompositorWarmed = true;
+                return true;
             }
             return false;
         }
@@ -921,8 +938,8 @@ public static class Program
         WINRECT curWr;
         bool hasCurRect = GetWindowRect(hWnd, out curWr);
 
-        // Fast steady-state check: if already visible (and NOT cloaked), chromeless, and within 1px of target bounds, just ensure Z-order above owner with 0 resize!
-        if (wasVisible && !s_layeredCloakActive && s_embedChromelessApplied && hasCurRect)
+        // Fast steady-state check: if already visible (and NOT cloaked), surface warmed, chromeless, and within 1px of target bounds, just ensure Z-order above owner with 0 resize!
+        if (wasVisible && !s_layeredCloakActive && s_embedSurfaceWarmed && s_embedChromelessApplied && hasCurRect)
         {
             int pL0, pT0, pR0, pB0;
             ComputeDwmInvisibleFrameMargins(hWnd, out pL0, out pT0, out pR0, out pB0);
@@ -993,9 +1010,32 @@ public static class Program
         LockOwnerRelativeAnchor(ownerHwnd, adjX, adjY, adjW, adjH);
         EnsureOwnerFollowHook(ownerHwnd);
 
-        // Reveal in-place at exact final size: uncloak if alpha=0 cloaked, show via SW_SHOWNOACTIVATE if SW_HIDE, then promote Z-order!
+        // Reveal in-place at exact final size: uncloak if alpha-cloaked, fire zero-popup SW_SHOW + WM_ACTIVATE + 65ms cross-frame 1px layout pulse so WinUI 3 WebView2 DirectComposition commits full-size surface & wakes VM!
+        bool wasCloaked = s_layeredCloakActive;
         DisableLayeredCloakUi(hWnd);
-        if (!IsWindowVisible(hWnd))
+        if (wasCloaked || !s_embedSurfaceWarmed)
+        {
+            IntPtr prevFg = GetForegroundWindow();
+            ShowWindow(hWnd, 5 /* SW_SHOW */);
+            SendMessageW(hWnd, 0x0006 /* WM_ACTIVATE */, new IntPtr(1 /* WA_ACTIVE */), IntPtr.Zero);
+            SetWindowPos(hWnd, IntPtr.Zero, adjX, adjY, adjW + 1, adjH, 0x0004 | 0x0020);
+            if (prevFg != IntPtr.Zero && prevFg != hWnd && IsWindow(prevFg))
+            {
+                SetForegroundWindow(prevFg);
+            }
+            s_embedSurfaceWarmed = true;
+            IntPtr capturedHw = hWnd;
+            int cX = adjX, cY = adjY, cW = adjW, cH = adjH;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Thread.Sleep(65);
+                if (s_windowMode == "embedded" && IsWindow(capturedHw))
+                {
+                    SetWindowPos(capturedHw, IntPtr.Zero, cX, cY, cW, cH, 0x0004 | 0x0010 | 0x0020);
+                }
+            });
+        }
+        else if (!IsWindowVisible(hWnd))
         {
             ShowWindow(hWnd, 4 /* SW_SHOWNOACTIVATE */);
         }
@@ -1506,6 +1546,16 @@ public static class Program
                     {
                         if (ProbeGpuFirstFrameReady(boundHw))
                         {
+                            if (boundSyncCtx != null && s_windowMode == "hidden" && s_layeredCloakActive)
+                            {
+                                EnqueueUiFireAndForget(boundSyncCtx, () =>
+                                {
+                                    if (s_windowMode == "hidden" && s_layeredCloakActive && IsWindow(boundHw))
+                                    {
+                                        try { SetLayeredWindowAttributes(boundHw, 0, 0 /* drop from alpha=2 to 0 once swapchain is live */, 2); } catch { }
+                                    }
+                                });
+                            }
                             break;
                         }
                     }
@@ -2054,7 +2104,7 @@ public static class Program
         bool embedShows = s_snapReady ? s_snapEmbedShows : diskVerified;
 
         StringBuilder sb = new StringBuilder();
-        sb.Append("{\"ok\":true,\"ready\":true,\"bridgeVer\":27");
+        sb.Append("{\"ok\":true,\"ready\":true,\"bridgeVer\":28");
         sb.Append(",\"mainHwnd\":").Append(curHw.ToInt64());
         sb.Append(",\"gpuWarmed\":").Append(s_gpuCompositorWarmed ? "true" : "false");
         sb.Append(",\"cloaked\":").Append(s_layeredCloakActive ? "true" : "false");
