@@ -24,12 +24,12 @@ if "%NODE_BIN%"=="" (
     if not exist "%~dp0dist\.node-portable\node-v22.14.0-win-x64\node.exe" (
         echo [Muse Cockpit] 本机未安装 Node.js，正在自动获取免安装便携运行组件...
         if not exist "%~dp0dist\.node-portable" mkdir "%~dp0dist\.node-portable"
-        curl.exe -fSL --retry 2 "https://nodejs.org/dist/v22.14.0/node-v22.14.0-win-x64.zip" -o "%~dp0dist\.node-portable\node.zip"
+        "%SystemRoot%\System32\curl.exe" -fSL --retry 2 "https://nodejs.org/dist/v22.14.0/node-v22.14.0-win-x64.zip" -o "%~dp0dist\.node-portable\node.zip"
         if errorlevel 1 (
-            curl.exe -fSL --retry 2 "https://npmmirror.com/mirrors/node/v22.14.0/node-v22.14.0-win-x64.zip" -o "%~dp0dist\.node-portable\node.zip"
+            "%SystemRoot%\System32\curl.exe" -fSL --retry 2 "https://npmmirror.com/mirrors/node/v22.14.0/node-v22.14.0-win-x64.zip" -o "%~dp0dist\.node-portable\node.zip"
         )
         if exist "%~dp0dist\.node-portable\node.zip" (
-            tar.exe -xf "%~dp0dist\.node-portable\node.zip" -C "%~dp0dist\.node-portable"
+            "%SystemRoot%\System32\tar.exe" -xf "%~dp0dist\.node-portable\node.zip" -C "%~dp0dist\.node-portable"
             del /f /q "%~dp0dist\.node-portable\node.zip" >nul 2>nul
         )
     )
