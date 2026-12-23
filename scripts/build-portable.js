@@ -211,7 +211,7 @@ async function main() {
         JSON.stringify(
           {
             sourceVersion: m.sourceVersion || '6.39.200.0',
-            bridgeVersion: m.bridgeVersion || 26,
+            bridgeVersion: m.bridgeVersion || 28,
             bundled: true,
           },
           null,

@@ -31,7 +31,15 @@ function main() {
   for (const d of dirsToPack) {
     const repoSub = path.join(REPO_RES, d);
     const distSub = path.join(DIST_RES, d);
-    if (fs.existsSync(distSub)) {
+    let preferRepo = false;
+    if (d === 'muse-runtime' && fs.existsSync(path.join(repoSub, 'cockpit-runtime.json')) && fs.existsSync(path.join(distSub, 'cockpit-runtime.json'))) {
+      try {
+        const rm = JSON.parse(fs.readFileSync(path.join(repoSub, 'cockpit-runtime.json'), 'utf8'));
+        const dm = JSON.parse(fs.readFileSync(path.join(distSub, 'cockpit-runtime.json'), 'utf8'));
+        if (Number(rm.bridgeVersion || 0) >= Number(dm.bridgeVersion || 0)) preferRepo = true;
+      } catch {}
+    }
+    if (!preferRepo && fs.existsSync(distSub)) {
       console.log(`Syncing ${d} from dist/resources into resources/${d} ...`);
       fs.rmSync(repoSub, { recursive: true, force: true });
       copyDir(distSub, repoSub);
@@ -46,7 +54,7 @@ function main() {
   // Strip any build-machine paths from bundled runtime metadata BEFORE archiving for open-source distribution
   rtMeta = {
     sourceVersion: rtMeta.sourceVersion || '6.39.200.0',
-    bridgeVersion: rtMeta.bridgeVersion || 26,
+    bridgeVersion: rtMeta.bridgeVersion || 28,
     bundled: true,
   };
   fs.writeFileSync(rtMetaPath, JSON.stringify(rtMeta, null, 2) + '\n', 'utf8');
