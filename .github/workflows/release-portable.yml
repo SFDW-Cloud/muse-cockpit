@@ -45,7 +45,13 @@ jobs:
           if (-not (Test-Path "dist/MuseCockpit-win32-x64/resources/proxy-core/xray.exe")) {
             throw "Bundled proxy-core missing"
           }
-          tar.exe -a -c -f dist/MuseCockpit-Windows-x64-Portable.zip -C dist MuseCockpit-win32-x64
+          if (Get-Command 7z -ErrorAction SilentlyContinue) {
+            7z a -tzip -mx=5 dist/MuseCockpit-Windows-x64-Portable.zip ./dist/MuseCockpit-win32-x64
+            if ($LASTEXITCODE -ne 0) { throw "7z zip creation failed" }
+          } else {
+            & "$env:SystemRoot\System32\tar.exe" -a -c -f dist/MuseCockpit-Windows-x64-Portable.zip -C dist MuseCockpit-win32-x64
+            if ($LASTEXITCODE -ne 0) { throw "System32 tar.exe zip creation failed" }
+          }
           $hash = (Get-FileHash dist/MuseCockpit-Windows-x64-Portable.zip -Algorithm SHA256).Hash.ToLower()
           $sizeMB = [math]::Round((Get-Item dist/MuseCockpit-Windows-x64-Portable.zip).Length / 1MB, 2)
           "ZIP_SHA256=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append
