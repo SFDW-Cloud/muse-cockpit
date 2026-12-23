@@ -1047,6 +1047,7 @@ class InstanceManager extends EventEmitter {
 
     const rt = buildMultiDesktopRuntime(false);
     fs.mkdirSync(rec.dataDir, { recursive: true });
+    this._ensureBackgroundVmWakeSwitch(rec.dataDir);
 
     const args = [
       rt.hostDll,
@@ -1083,6 +1084,7 @@ class InstanceManager extends EventEmitter {
     rec = this.updateInstance(instanceId, { pid }, true);
     await sleep(800);
     await this._brandWindowTitle(rec);
+    this._nudgeEndoVmWakeNonBlocking(rec.cdpPort).catch(() => {});
     this.emit('change');
 
     return {
@@ -1521,6 +1523,64 @@ Write-Output $n
   }
 
   // ------------------------- Native Local Computer & File Agent Permissions -------------------------
+  _ensureBackgroundVmWakeSwitch(dataDir) {
+    try {
+      const authDir = path.join(dataDir, 'auth');
+      fs.mkdirSync(authDir, { recursive: true });
+      const swPath = path.join(authDir, 'metaconfig-switches.json');
+      let doc = { UserId: '', Values: {} };
+      if (fs.existsSync(swPath)) {
+        const parsed = JSON.parse(fs.readFileSync(swPath, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          doc = parsed;
+          if (!doc.Values || typeof doc.Values !== 'object') doc.Values = {};
+        }
+      }
+      let changed = false;
+      for (const key of ['hatch_desktop:presence_requires_muse_engagement', 'hatch_web:presence_requires_recent_input']) {
+        const cur = doc.Values[key];
+        if (!cur || cur.BoolValue !== false) {
+          doc.Values[key] = {
+            Name: key,
+            BoolValue: false,
+            IntValue: null,
+            DoubleValue: null,
+            StringValue: null,
+            LoggingId: (cur && cur.LoggingId) ?? null,
+          };
+          changed = true;
+        }
+      }
+      if (changed || !fs.existsSync(swPath)) {
+        fs.writeFileSync(swPath, JSON.stringify(doc), 'utf8');
+      }
+    } catch {}
+  }
+
+  async _nudgeEndoVmWakeNonBlocking(cdpPort) {
+    for (let i = 0; i < 6; i++) {
+      await sleep(1200);
+      if (!(await isCdpAlive(cdpPort))) return;
+      const target = await findPrimaryWebViewTarget(cdpPort);
+      if (!target || !target.webSocketDebuggerUrl || !String(target.url || '').includes('muse.ai')) continue;
+      const ok = await evalJs(
+        target.webSocketDebuggerUrl,
+        `(() => {
+          const eh = window.endoHatch;
+          if (!eh) return false;
+          try { if (typeof eh.setAutomaticVmWakeAllowed === 'function') eh.setAutomaticVmWakeAllowed(true); } catch {}
+          try { if (typeof eh.setEngagement === 'function') eh.setEngagement(true); } catch {}
+          try { if (typeof eh.setPresence === 'function') eh.setPresence('active'); } catch {}
+          try { if (typeof eh.ensureLiveConnection === 'function') eh.ensureLiveConnection(); } catch {}
+          return true;
+        })()`,
+        false,
+        2500
+      ).catch(() => false);
+      if (ok) return;
+    }
+  }
+
   _readEffectiveLocalAgentFlag(rec) {
     if (rec && typeof rec.localAgentEnabled === 'boolean') {
       return rec.localAgentEnabled;

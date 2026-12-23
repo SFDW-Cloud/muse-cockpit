@@ -14,7 +14,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const CURRENT_BRIDGE_VERSION = 27;
+const CURRENT_BRIDGE_VERSION = 28;
 const { ensureBundledAssetsExtracted } = require('./bundled-assets');
 let _cachedStatus = null;
 let _cachedOfficial = null;
@@ -47,18 +47,44 @@ function readJsonSafe(filePath) {
   return null;
 }
 
+function tryUpgradeHostDllInPlace(dir, meta) {
+  try {
+    const cscPath = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+    const csFile = path.resolve(__dirname, '..', 'native', 'MuseHost.cs');
+    if (!fs.existsSync(cscPath) || !fs.existsSync(csFile)) return false;
+    const tmpDll = path.join(dir, `.Muse.Host.${process.pid}.dll`);
+    execFileSync(cscPath, ['/nologo', '/target:exe', '/optimize+', `/out:${tmpDll}`, csFile], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const hostDll = path.join(dir, 'Muse.Host.dll');
+    fs.copyFileSync(tmpDll, hostDll);
+    try { fs.unlinkSync(tmpDll); } catch {}
+    const nextMeta = {
+      ...(meta || {}),
+      sourceVersion: (meta && meta.sourceVersion) || '6.39.200.0',
+      bridgeVersion: CURRENT_BRIDGE_VERSION,
+    };
+    fs.writeFileSync(path.join(dir, 'cockpit-runtime.json'), JSON.stringify(nextMeta, null, 2) + '\n', 'utf8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isRuntimeDirValid(dir) {
   if (!dir || !fs.existsSync(dir)) return false;
   const hostExe = path.join(dir, 'Muse.Host.exe');
   const hostDll = path.join(dir, 'Muse.Host.dll');
   const rootDll = path.join(dir, 'Muse.Root.dll');
+  if (!fs.existsSync(hostExe) || !fs.existsSync(hostDll) || !fs.existsSync(rootDll)) {
+    return false;
+  }
   const meta = readJsonSafe(path.join(dir, 'cockpit-runtime.json'));
-  return (
-    fs.existsSync(hostExe) &&
-    fs.existsSync(hostDll) &&
-    fs.existsSync(rootDll) &&
-    Boolean(meta && Number(meta.bridgeVersion) >= CURRENT_BRIDGE_VERSION)
-  );
+  if (meta && Number(meta.bridgeVersion) >= CURRENT_BRIDGE_VERSION) {
+    return true;
+  }
+  return tryUpgradeHostDllInPlace(dir, meta);
 }
 
 function findBundledWarDir(runtimeDir) {
