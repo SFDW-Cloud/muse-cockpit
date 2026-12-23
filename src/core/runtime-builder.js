@@ -71,7 +71,10 @@ function findBundledWarDir(runtimeDir) {
     candidates.push(path.join(process.resourcesPath, 'winappsdk'));
   }
   for (const c of candidates) {
-    if (fs.existsSync(path.join(c, 'Microsoft.WindowsAppRuntime.Bootstrap.dll'))) {
+    if (
+      fs.existsSync(path.join(c, 'Microsoft.ui.xaml.dll')) ||
+      fs.existsSync(path.join(c, 'Microsoft.WindowsAppRuntime.Bootstrap.dll'))
+    ) {
       return c;
     }
   }

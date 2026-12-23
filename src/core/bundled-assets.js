@@ -21,7 +21,7 @@ function isAlreadyExtracted(resDir) {
   return (
     fs.existsSync(path.join(resDir, 'muse-runtime', 'Muse.Host.exe')) &&
     fs.existsSync(path.join(resDir, 'muse-runtime', 'Muse.Root.dll')) &&
-    fs.existsSync(path.join(resDir, 'winappsdk', 'Microsoft.WindowsAppRuntime.Bootstrap.dll')) &&
+    fs.existsSync(path.join(resDir, 'winappsdk', 'Microsoft.ui.xaml.dll')) &&
     fs.existsSync(path.join(resDir, 'proxy-core', 'xray.exe'))
   );
 }
