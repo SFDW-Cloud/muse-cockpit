@@ -1,0 +1,37 @@
+{
+  "name": "muse-cockpit",
+  "productName": "Muse Cockpit",
+  "version": "1.0.0",
+  "description": "All-in-one Multi-Instance Manager, Protocol Auth, Universal Proxy Router, 1:1 Native Embedded Control & Auto-Detect AI MCP Gateway for Official Muse Windows Desktop.",
+  "main": "src/main/main.js",
+  "bin": {
+    "muse-cockpit": "./src/cli/index.js",
+    "muse-cockpit-mcp": "./src/mcp/stdio-server.js"
+  },
+  "scripts": {
+    "start": "electron .",
+    "cli": "node src/cli/index.js",
+    "mcp": "node src/mcp/stdio-server.js",
+    "build:portable": "node scripts/build-portable.js",
+    "pack:assets": "node scripts/pack-bundled-assets.js"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5"
+  },
+  "keywords": [
+    "muse",
+    "multi-account",
+    "desktop",
+    "mcp",
+    "antigravity",
+    "claude-code",
+    "codex",
+    "cursor",
+    "cockpit"
+  ],
+  "author": "Muse Cockpit Contributors",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

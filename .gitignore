@@ -1,0 +1,10 @@
+node_modules/
+dist/
+resources/muse-runtime/
+resources/winappsdk/
+resources/proxy-core/
+resources/.tmp-*
+resources/.pack-temp*
+.env
+*.local.json
+*.log
