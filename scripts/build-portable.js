@@ -94,8 +94,9 @@ async function main() {
 
     console.log(`Extracting Electron runtime into ${DIST_DIR} ...`);
     if (process.platform === 'win32') {
+      const sysTar = path.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe');
       execFileSync(
-        'tar.exe',
+        fs.existsSync(sysTar) ? sysTar : 'tar.exe',
         ['-xf', zipPath, '-C', DIST_DIR],
         { stdio: 'inherit', windowsHide: true }
       );

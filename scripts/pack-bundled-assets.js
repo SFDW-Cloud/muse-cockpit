@@ -65,7 +65,8 @@ function main() {
   if (fs.existsSync(tmpTarGz)) fs.unlinkSync(tmpTarGz);
 
   console.log('Compressing built-in runtime + WinAppSDK + proxy cores into tar.gz ...');
-  execFileSync('tar.exe', ['-czf', tmpTarGz, '-C', REPO_RES, ...dirsToPack], {
+  const sysTar = path.join(process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows', 'System32', 'tar.exe');
+  execFileSync(fs.existsSync(sysTar) ? sysTar : 'tar.exe', ['-czf', tmpTarGz, '-C', REPO_RES, ...dirsToPack], {
     stdio: 'inherit',
     windowsHide: true,
   });
